@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# External data/model/output links and local experiment artifacts.
+/data
+/models
+/outputs
+/third_party/Qwen3.5-2B
+/.hf_cache/
+/.hf_home/
+/wandb/
+/mlruns/
+*.safetensors
+*.bin
+*.pt
+*.pth
