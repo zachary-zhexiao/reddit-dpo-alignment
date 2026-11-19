@@ -1,9 +1,23 @@
 import unittest
 
-from evaluation.evaluate import make_comparisons, summarize
+from evaluation.evaluate import make_comparisons, parse_extra_headers, parse_judge_response, summarize
 
 
 class EvaluationPipelineTest(unittest.TestCase):
+    def test_extra_header_parsing(self):
+        self.assertEqual(
+            parse_extra_headers(["x-api-key: abc", "Provider-Project: demo"]),
+            {"x-api-key": "abc", "Provider-Project": "demo"},
+        )
+        with self.assertRaises(ValueError):
+            parse_extra_headers(["not-a-header"])
+
+    def test_judge_parser_accepts_json_wrapped_in_brief_text(self):
+        self.assertEqual(
+            parse_judge_response('Decision: {"verdict":"B", "reason":"more specific"}'),
+            ("B", "more specific"),
+        )
+
     def test_blind_mapping_and_summary(self):
         import json
         import tempfile
@@ -30,6 +44,7 @@ class EvaluationPipelineTest(unittest.TestCase):
             result = summarize(comparisons, judgments, seed=0, bootstrap_samples=100, length_match_relative=0.5)
             self.assertEqual(result["metrics"]["n_posts"], 2)
             self.assertEqual(result["metrics"]["win_rate_base"], 1.0)
+            self.assertEqual(result["metrics"]["win_rate_vanilla"], 0.0)
             self.assertEqual(result["metrics"]["tie_rate"], 0.0)
 
 

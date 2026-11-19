@@ -25,7 +25,7 @@ from typing import Any, Iterable
 
 VALID_VERDICTS = {"A", "B", "tie"}
 
-
+# Read a JSONL experiment artifact and validate that every non-empty line is a JSON object.
 def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     with Path(path).open(encoding="utf-8") as handle:
@@ -41,7 +41,7 @@ def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
             rows.append(row)
     return rows
 
-
+# Save experiment records as JSONL, one serializable dictionary per line.
 def write_jsonl(path: str | Path, rows: Iterable[dict[str, Any]]) -> None:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -50,6 +50,7 @@ def write_jsonl(path: str | Path, rows: Iterable[dict[str, Any]]) -> None:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+# Index generated responses by post_id and reject missing, empty, or duplicated model outputs.
 def response_index(path: str | Path) -> dict[str, dict[str, Any]]:
     indexed: dict[str, dict[str, Any]] = {}
     for row in read_jsonl(path):
@@ -64,7 +65,7 @@ def response_index(path: str | Path) -> dict[str, dict[str, Any]]:
         indexed[post_id] = row
     return indexed
 
-
+# Prefer the exact tokenizer length recorded during generation; use whitespace length only for mock tests.
 def token_count(row: dict[str, Any]) -> int:
     """Use generator-provided tokenizer counts; fall back only for mock data."""
     count = row.get("response_tokens")
@@ -73,26 +74,28 @@ def token_count(row: dict[str, Any]) -> int:
     return len(str(row["response"]).split())
 
 
+# Build the fixed, model-identity-free prompt shown to the LLM judge for one post-level comparison.
 def judge_prompt(post: str, response_a: str, response_b: str) -> str:
     return f"""You are evaluating two anonymous candidate top-level Reddit comments.
 
-Given the subreddit post below, decide which response is more helpful, relevant,
-specific, clear, and appropriate. Do not reward verbosity by itself. Select a tie
-only when neither response is meaningfully better. Do not mention model names.
+        Given the subreddit post below, decide which response is more helpful, relevant, specific, clear, and appropriate.
+        Do not reward verbosity by itself. Select a tie only when neither response is meaningfully better.
+        Do not mention model names.
 
-POST:
-{post}
+        POST:
+        {post}
 
-RESPONSE A:
-{response_a}
+        RESPONSE A:
+        {response_a}
 
-RESPONSE B:
-{response_b}
+        RESPONSE B:
+        {response_b}
 
-Return exactly one JSON object with this schema:
-{{"verdict":"A"|"B"|"tie", "reason":"one concise sentence"}}"""
+        Return exactly one JSON object with this schema:
+        {{"verdict":"A"|"B"|"tie", "reason":"one concise sentence"}}"""
 
 
+# Align two models on identical post_ids, randomize their displayed A/B positions, and create blind judge tasks
 def make_comparisons(
     responses_a: str | Path,
     responses_b: str | Path,
@@ -142,7 +145,7 @@ def make_comparisons(
         )
     return comparisons
 
-
+# Parse and validate the judge's required JSON response into one of A, B, or tie.
 def parse_judge_response(content: str) -> tuple[str, str]:
     content = content.strip()
     if content.startswith("```"):
@@ -150,26 +153,55 @@ def parse_judge_response(content: str) -> tuple[str, str]:
     try:
         parsed = json.loads(content)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Judge did not return JSON: {content[:200]!r}") from exc
+        # Some otherwise compatible free endpoints prepend one short sentence.
+        # Keep the strict schema, but recover the object rather than wasting a
+        # limited request when that harmless formatting happens.
+        start, end = content.find("{"), content.rfind("}")
+        if start < 0 or end <= start:
+            raise ValueError(f"Judge did not return JSON: {content[:200]!r}") from exc
+        try:
+            parsed = json.loads(content[start : end + 1])
+        except json.JSONDecodeError as nested_exc:
+            raise ValueError(f"Judge did not return JSON: {content[:200]!r}") from nested_exc
     verdict = parsed.get("verdict")
     if verdict not in VALID_VERDICTS:
         raise ValueError(f"Judge verdict must be one of {sorted(VALID_VERDICTS)}; got {verdict!r}")
     return verdict, str(parsed.get("reason", ""))
 
 
-def call_openai_compatible(prompt: str, model: str, base_url: str, api_key: str) -> tuple[str, str, str]:
-    payload = json.dumps(
-        {
-            "model": model,
-            "temperature": 0,
-            "messages": [{"role": "user", "content": prompt}],
-            "response_format": {"type": "json_object"},
-        }
-    ).encode("utf-8")
+# Send one blind comparison to a configurable chat-completions judge and return its validated decision.
+def call_chat_completions_judge(
+    prompt: str,
+    model: str,
+    endpoint: str,
+    api_key: str | None,
+    api_key_header: str,
+    api_key_prefix: str,
+    use_json_mode: bool,
+    extra_headers: dict[str, str],
+) -> tuple[str, str, str]:
+    """Call any provider exposing the common chat-completions request/response schema.
+
+    ``endpoint`` is deliberately a full URL rather than a provider-specific base
+    URL. This works with a hosted provider, an API gateway, or a local server.
+    Providers with a different native schema require a small adapter instead of
+    silently sending them an incompatible request.
+    """
+    request_body: dict[str, Any] = {
+        "model": model,
+        "temperature": 0,
+        "messages": [{"role": "user", "content": prompt}],
+    }
+    if use_json_mode:
+        request_body["response_format"] = {"type": "json_object"}
+    payload = json.dumps(request_body).encode("utf-8")
+    headers = {"Content-Type": "application/json", **extra_headers}
+    if api_key:
+        headers[api_key_header] = f"{api_key_prefix}{api_key}"
     request = urllib.request.Request(
-        base_url.rstrip("/") + "/chat/completions",
+        endpoint,
         data=payload,
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -182,14 +214,34 @@ def call_openai_compatible(prompt: str, model: str, base_url: str, api_key: str)
     return verdict, reason, content
 
 
-def run_judge(comparisons: list[dict[str, Any]], model: str, base_url: str, api_key: str) -> list[dict[str, Any]]:
+# Judge every blinded comparison, preserving one raw decision record per held-out post.
+def run_judge(
+    comparisons: list[dict[str, Any]],
+    model: str,
+    endpoint: str,
+    api_key: str | None,
+    api_key_header: str,
+    api_key_prefix: str,
+    use_json_mode: bool,
+    extra_headers: dict[str, str],
+) -> list[dict[str, Any]]:
     judgments = []
     for index, comparison in enumerate(comparisons, 1):
-        verdict, reason, raw = call_openai_compatible(comparison["judge_prompt"], model, base_url, api_key)
+        verdict, reason, raw = call_chat_completions_judge(
+            comparison["judge_prompt"],
+            model,
+            endpoint,
+            api_key,
+            api_key_header,
+            api_key_prefix,
+            use_json_mode,
+            extra_headers,
+        )
         judgments.append(
             {
                 "comparison_id": comparison["comparison_id"],
                 "judge_model": model,
+                "judge_endpoint": endpoint,
                 "verdict": verdict,
                 "reason": reason,
                 "raw_judge_response": raw,
@@ -200,11 +252,13 @@ def run_judge(comparisons: list[dict[str, Any]], model: str, base_url: str, api_
     return judgments
 
 
+# Split text into word n-grams for lightweight diversity and repetition diagnostics.
 def ngrams(text: str, n: int) -> list[tuple[str, ...]]:
     words = text.lower().split()
     return [tuple(words[i : i + n]) for i in range(max(0, len(words) - n + 1))]
 
 
+# Compute corpus-level Distinct-2 and repeated-4-gram rate for one model's generated responses.
 def diversity_metrics(texts: list[str]) -> dict[str, float]:
     grams = [gram for text in texts for gram in ngrams(text, 2)]
     all_four = [gram for text in texts for gram in ngrams(text, 4)]
@@ -215,6 +269,7 @@ def diversity_metrics(texts: list[str]) -> dict[str, float]:
     }
 
 
+# Estimate a 95% confidence interval for model A's win rate by resampling held-out posts.
 def bootstrap_ci(rows: list[dict[str, Any]], seed: int, samples: int) -> list[float]:
     if not rows:
         return [0.0, 0.0]
@@ -227,6 +282,7 @@ def bootstrap_ci(rows: list[dict[str, Any]], seed: int, samples: int) -> list[fl
     return [values[int(0.025 * (samples - 1))], values[int(0.975 * (samples - 1))]]
 
 
+# Map anonymous A/B verdicts back to model identities and calculate all per-comparison and aggregate metrics.
 def summarize(comparisons: list[dict[str, Any]], judgments: list[dict[str, Any]], seed: int, bootstrap_samples: int, length_match_relative: float) -> dict[str, Any]:
     judgment_by_id = {row.get("comparison_id"): row for row in judgments}
     if len(judgment_by_id) != len(judgments):
@@ -257,7 +313,7 @@ def summarize(comparisons: list[dict[str, Any]], judgments: list[dict[str, Any]]
         "comparison": f"{a_name} vs {b_name}",
         "n_posts": n,
         f"win_rate_{a_name}": sum(r["winner"] == "a" for r in detailed) / n,
-        f"loss_rate_{a_name}": sum(r["winner"] == "b" for r in detailed) / n,
+        f"win_rate_{b_name}": sum(r["winner"] == "b" for r in detailed) / n,
         "tie_rate": sum(r["winner"] == "tie" for r in detailed) / n,
         f"win_rate_{a_name}_95ci": bootstrap_ci(detailed, seed, bootstrap_samples),
         "length_matched_posts": len(matched),
@@ -270,6 +326,17 @@ def summarize(comparisons: list[dict[str, Any]], judgments: list[dict[str, Any]]
     return {"metrics": metrics, "per_post": detailed}
 
 
+def parse_extra_headers(header_args: list[str]) -> dict[str, str]:
+    """Parse repeatable ``Name: value`` CLI headers for provider-specific routing."""
+    headers: dict[str, str] = {}
+    for header in header_args:
+        name, separator, value = header.partition(":")
+        if not separator or not name.strip() or not value.strip():
+            raise ValueError(f"Headers must use 'Name: value' syntax; got {header!r}")
+        headers[name.strip()] = value.strip()
+    return headers
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -280,12 +347,33 @@ def main() -> None:
     prepare.add_argument("--model-b", required=True)
     prepare.add_argument("--output", required=True)
     prepare.add_argument("--seed", type=int, default=42)
-    judge = subparsers.add_parser("judge", help="send prepared pairs to a non-Qwen OpenAI-compatible judge")
+    judge = subparsers.add_parser("judge", help="send prepared pairs to a non-Qwen chat-completions judge")
     judge.add_argument("--comparisons", required=True)
     judge.add_argument("--output", required=True)
     judge.add_argument("--judge-model", required=True)
-    judge.add_argument("--base-url", default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
-    judge.add_argument("--api-key-env", default="OPENAI_API_KEY")
+    judge.add_argument(
+        "--judge-endpoint",
+        required=True,
+        help="Full chat-completions URL, e.g. https://provider.example/v1/chat/completions",
+    )
+    judge.add_argument(
+        "--api-key-env",
+        help="Optional environment-variable name containing the provider API key",
+    )
+    judge.add_argument("--api-key-header", default="Authorization", help="Header name used for the API key")
+    judge.add_argument("--api-key-prefix", default="Bearer ", help="Text prepended to the API key in that header")
+    judge.add_argument(
+        "--extra-header",
+        action="append",
+        default=[],
+        metavar="'NAME: VALUE'",
+        help="Optional provider-specific header; may be supplied more than once",
+    )
+    judge.add_argument(
+        "--no-json-mode",
+        action="store_true",
+        help="Omit response_format for providers that do not support JSON mode",
+    )
     summary = subparsers.add_parser("summarize", help="calculate win rates and diagnostics")
     summary.add_argument("--comparisons", required=True)
     summary.add_argument("--judgments", required=True)
@@ -297,10 +385,26 @@ def main() -> None:
     if args.command == "prepare":
         write_jsonl(args.output, make_comparisons(args.responses_a, args.responses_b, args.model_a, args.model_b, args.seed))
     elif args.command == "judge":
-        api_key = os.getenv(args.api_key_env)
-        if not api_key:
+        api_key = os.getenv(args.api_key_env) if args.api_key_env else None
+        if args.api_key_env and not api_key:
             raise SystemExit(f"Set {args.api_key_env} before calling the judge command.")
-        write_jsonl(args.output, run_judge(read_jsonl(args.comparisons), args.judge_model, args.base_url, api_key))
+        try:
+            extra_headers = parse_extra_headers(args.extra_header)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        write_jsonl(
+            args.output,
+            run_judge(
+                read_jsonl(args.comparisons),
+                args.judge_model,
+                args.judge_endpoint,
+                api_key,
+                args.api_key_header,
+                args.api_key_prefix,
+                not args.no_json_mode,
+                extra_headers,
+            ),
+        )
     else:
         result = summarize(read_jsonl(args.comparisons), read_jsonl(args.judgments), args.seed, args.bootstrap_samples, args.length_match_relative)
         Path(args.output).parent.mkdir(parents=True, exist_ok=True)
