@@ -235,3 +235,6 @@ __marimo__/
 *.bin
 *.pt
 *.pth
+results/evaluation/
+*.pyc
+__pycache__/
