@@ -1,0 +1,44 @@
+{
+  "data_root": "/home/user2/data/zachary/10623",
+  "model_path": "/home/user2/data/zachary/10623/models/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "dataset_path": "/home/user2/data/zachary/10623/data/raw/SHP",
+  "dataset_revision": "e94b5f32602712d78ed494fe79105b1959396686",
+  "seed": 42,
+  "max_prompt_tokens": 1024,
+  "max_completion_tokens": 4096,
+  "lora": {
+    "r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.0,
+    "bias": "none",
+    "target_modules": [
+      "q_proj", "k_proj", "v_proj", "o_proj",
+      "in_proj_qkv", "in_proj_z", "out_proj",
+      "gate_proj", "up_proj", "down_proj"
+    ]
+  },
+  "training": {
+    "num_train_epochs": 1,
+    "max_steps": -1,
+    "learning_rate": 0.00001,
+    "beta": 0.1,
+    "per_device_train_batch_size": 8,
+    "gradient_accumulation_steps": 8,
+    "length_grouping": true,
+    "per_device_eval_batch_size": 4,
+    "activation_checkpointing": true,
+    "dataset_num_proc": 4,
+    "warmup_ratio": 0.03,
+    "logging_steps": 10,
+    "save_steps": null,
+    "save_total_limit": 3,
+    "eval_steps": null,
+    "max_eval_samples": null
+  },
+  "generation": {
+    "batch_size": 2,
+    "max_new_tokens": 4096,
+    "do_sample": false
+  }
+}

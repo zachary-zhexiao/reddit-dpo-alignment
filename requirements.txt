@@ -1,0 +1,7 @@
+torch==2.15.0
+transformers==5.23.0
+peft==0.21.3
+trl==1.18.0
+accelerate==1.16.0
+datasets==5.2.0
+flash-linear-attention==0.6.0
