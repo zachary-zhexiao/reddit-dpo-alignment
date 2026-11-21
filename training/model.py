@@ -78,11 +78,14 @@ def load_base_model(config, tokenizer):
     return model.to(device)
 
 
-def build_policy_model(config, tokenizer):
-    from peft import LoraConfig, TaskType, get_peft_model
+def build_policy_model(config, tokenizer, adapter_path=None):
+    from peft import LoraConfig, PeftModel, TaskType, get_peft_model
 
     model = load_base_model(config, tokenizer)
-    model = get_peft_model(model, LoraConfig(task_type=TaskType.CAUSAL_LM, **config["lora"]))
+    if adapter_path:
+        model = PeftModel.from_pretrained(model, adapter_path, is_trainable=True)
+    else:
+        model = get_peft_model(model, LoraConfig(task_type=TaskType.CAUSAL_LM, **config["lora"]))
     model.config.use_cache = False
     model.enable_input_require_grads()
     trainable = [name for name, parameter in model.named_parameters() if parameter.requires_grad]

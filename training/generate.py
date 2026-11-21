@@ -55,7 +55,8 @@ def main():
     with output.open("x") as handle, torch.inference_mode():
         for start in range(0, len(records), batch_size):
             batch = records[start:start + batch_size]
-            prompt_ids = [encode_prompt(record, tokenizer, config["max_prompt_tokens"])[0]
+            prompt_ids = [encode_prompt(record, tokenizer, config["max_prompt_tokens"],
+                                        config.get("max_post_tokens"))[0]
                           for record in batch]
             inputs = tokenizer.pad({"input_ids": prompt_ids,
                                     "attention_mask": [[1] * len(ids) for ids in prompt_ids]},

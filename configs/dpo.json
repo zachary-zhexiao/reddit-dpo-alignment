@@ -2,11 +2,17 @@
   "data_root": "/home/user2/data/zachary/10623",
   "model_path": "/home/user2/data/zachary/10623/models/Qwen3.5-2B",
   "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-  "dataset_path": "/home/user2/data/zachary/10623/data/raw/SHP",
+  "dataset_path": "/home/user2/data/zachary/10623/data/teammate_shp",
+  "dataset_format": "parquet",
   "dataset_revision": "e94b5f32602712d78ed494fe79105b1959396686",
   "seed": 42,
-  "max_prompt_tokens": 1024,
+  "max_post_tokens": 768,
+  "max_prompt_tokens": 818,
   "max_completion_tokens": 4096,
+  "max_total_tokens": {
+    "train": 1536,
+    "validation": 2048
+  },
   "lora": {
     "r": 16,
     "lora_alpha": 32,
@@ -21,6 +27,7 @@
   "training": {
     "num_train_epochs": 1,
     "max_steps": -1,
+    "max_train_samples": 50000,
     "learning_rate": 0.00001,
     "beta": 0.1,
     "per_device_train_batch_size": 8,

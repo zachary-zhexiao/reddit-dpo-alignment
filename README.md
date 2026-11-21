@@ -2,10 +2,10 @@
 
 CMU 10-623 Course Project: Strength-Aware and Length-Balanced DPO for Reddit Comment Generation.
 
-在 SHP 上比较原始 Qwen3.5-2B、vanilla DPO、score-ratio-weighted DPO 和 length-balanced DPO。
+Compare the original Qwen3.5-2B with vanilla DPO, score-ratio-weighted DPO, and length-balanced DPO on SHP.
 
-| 成员 | 目录 | 工作 |
+| Member | Directories | Responsibilities |
 | --- | --- | --- |
-| Iris Chen | `data_processing/` | 数据预处理、统计与 SteamSHP 复现 |
-| Zhe Xiao | `training/` | Qwen/LoRA、vanilla DPO、统一训练和生成 |
-| Yixuan Fu | `methods/`、`evaluation/` | 两种 DPO 变体、评估与统计分析 |
+| Iris Chen | `data_processing/` | Data preprocessing, statistics, and SteamSHP reproduction |
+| Zhe Xiao | `training/` | Qwen/LoRA, vanilla DPO, and shared training and generation |
+| Yixuan Fu | `methods/`, `evaluation/` | Two DPO variants, evaluation, and statistical analysis |

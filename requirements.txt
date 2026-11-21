@@ -5,3 +5,4 @@ trl==1.18.0
 accelerate==1.16.0
 datasets==5.2.0
 flash-linear-attention==0.6.0
+sentencepiece==0.2.1
