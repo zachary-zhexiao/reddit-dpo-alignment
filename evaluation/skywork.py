@@ -15,9 +15,9 @@ from pathlib import Path
 from typing import Any, Iterable
 
 try:  # Supports both `python -m evaluation.skywork` and `python evaluation/skywork.py`.
-    from evaluation.evaluate import read_jsonl, write_jsonl
+    from evaluation.jsonl import read_jsonl, write_jsonl
 except ModuleNotFoundError:  # pragma: no cover - exercised by the documented script invocation.
-    from evaluate import read_jsonl, write_jsonl
+    from jsonl import read_jsonl, write_jsonl
 
 
 class SkyworkRewardScorer:

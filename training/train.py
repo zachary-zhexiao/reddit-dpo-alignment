@@ -12,18 +12,9 @@ import subprocess
 import sys
 import time
 
-from methods.preference import (
-    LENGTH_BALANCED,
-    METHODS,
-    SCORE_WEIGHTED,
-    length_gap_groups,
-    sample_length_balanced,
-    score_ratio_weights,
-    weighted_sigmoid_loss,
-)
-
 from .data import load_shp_dataset
 from .model import build_policy_model, external_output_path, load_config, load_inference_model, load_tokenizer
+from .preference import METHODS, length_balanced_weights, score_ratio_weights, weighted_sigmoid_loss
 
 
 class PreferenceLengthSampler:
@@ -33,16 +24,12 @@ class PreferenceLengthSampler:
     ordering on every rank and pads only the final distributed micro-batch.
     """
 
-    def __init__(self, lengths, micro_batch_size, accumulation_steps, world_size, seed,
-                 gap_groups=None, group_by_length=True):
+    def __init__(self, lengths, micro_batch_size, accumulation_steps, world_size, seed):
         self.lengths = list(lengths)
-        self.micro_batch_size = micro_batch_size
         self.global_micro_batch = micro_batch_size * world_size
         self.update_size = self.global_micro_batch * accumulation_steps
         self.world_size = world_size
         self.seed = seed
-        self.gap_groups = gap_groups
-        self.group_by_length = group_by_length
         self.epoch = 0
 
     def __len__(self):
@@ -55,15 +42,13 @@ class PreferenceLengthSampler:
         import torch
 
         generator = torch.Generator().manual_seed(self.seed + self.epoch)
-        order = (sample_length_balanced(self.gap_groups, len(self.lengths), generator) if self.gap_groups
-                 else torch.randperm(len(self.lengths), generator=generator).tolist())
+        order = torch.randperm(len(self.lengths), generator=generator).tolist()
         padding = len(self) - len(order)
         if padding:
             order += (order * math.ceil(padding / len(order)))[:padding]
         for start in range(0, len(order), self.update_size):
             group = order[start:start + self.update_size]
-            if self.group_by_length:
-                group.sort(key=self.lengths.__getitem__, reverse=True)
+            group.sort(key=self.lengths.__getitem__, reverse=True)
             for offset in range(0, len(group), self.global_micro_batch):
                 batch = group[offset:offset + self.global_micro_batch]
                 for rank in range(self.world_size):
@@ -116,7 +101,7 @@ def build_trainer(config, policy, reference, tokenizer, train_dataset, eval_data
                 return super()._prepare_dataset(*args, **kwargs)
 
         def _get_train_sampler(self, train_dataset=None):
-            if not group_by_length and gap_groups is None:
+            if not group_by_length:
                 return super()._get_train_sampler(train_dataset)
             train_dataset = self.train_dataset if train_dataset is None else train_dataset
             lengths = self.train_dataset["sequence_tokens"]
@@ -124,18 +109,17 @@ def build_trainer(config, policy, reference, tokenizer, train_dataset, eval_data
                 raise RuntimeError("Length metadata no longer matches the prepared dataset")
             return PreferenceLengthSampler(lengths, self.args.per_device_train_batch_size,
                                            self.args.gradient_accumulation_steps,
-                                           self.accelerator.num_processes, self.args.data_seed,
-                                           gap_groups=gap_groups, group_by_length=group_by_length)
+                                           self.accelerator.num_processes, self.args.data_seed)
 
         def _set_signature_columns_if_needed(self):
             super()._set_signature_columns_if_needed()
-            if method in SCORE_WEIGHTED and "dpo_weight" not in self._signature_columns:
+            if use_custom_loss and "dpo_weight" not in self._signature_columns:
                 self._signature_columns.append("dpo_weight")
 
         def _compute_loss(self, model, inputs, return_outputs):
             if "dpo_weight" not in inputs:
-                if self.model.training and method in SCORE_WEIGHTED:
-                    raise RuntimeError("Training batch is missing score-ratio weights")
+                if self.model.training and use_custom_loss:
+                    raise RuntimeError("Training batch is missing preference weights")
                 return super()._compute_loss(model, inputs, return_outputs)
             weights = inputs["dpo_weight"]
             inputs = {key: value for key, value in inputs.items() if key != "dpo_weight"}
@@ -149,7 +133,7 @@ def build_trainer(config, policy, reference, tokenizer, train_dataset, eval_data
             chosen, rejected = output.log_probs[:, -(mask.size(1) - 1):].sum(dim=1).chunk(2)
             ref_chosen, ref_rejected = self.compute_ref_log_probs(self.ref_model, inputs)
             if weights.shape != chosen.shape:
-                raise RuntimeError("Score-ratio weights do not align with preference pairs")
+                raise RuntimeError("Loss weights do not align with preference pairs")
             loss, unweighted, margins = weighted_sigmoid_loss(
                 chosen, rejected, ref_chosen, ref_rejected, weights, self.beta,
             )
@@ -162,12 +146,8 @@ def build_trainer(config, policy, reference, tokenizer, train_dataset, eval_data
             return (loss, output) if return_outputs else loss
 
     settings = config["training"]
-    method = settings.get("method", "vanilla_dpo")
-    if method not in METHODS:
-        raise ValueError(f"Unknown preference method: {method}")
+    use_custom_loss = "dpo_weight" in train_dataset.column_names
     group_by_length = settings.get("length_grouping", False)
-    gap_groups = (length_gap_groups(train_dataset["chosen_tokens"], train_dataset["rejected_tokens"])
-                  if method in LENGTH_BALANCED else None)
     plan = training_plan(config, len(train_dataset), int(os.environ.get("WORLD_SIZE", "1")))
     args = DPOConfig(
         output_dir=str(output_dir), max_steps=settings.get("max_steps", -1),
@@ -195,7 +175,7 @@ def build_trainer(config, policy, reference, tokenizer, train_dataset, eval_data
     trainer = PreferenceTrainer(model=policy, ref_model=reference, args=args, processing_class=tokenizer,
                                 train_dataset=train_dataset, eval_dataset=eval_dataset,
                                 callbacks=[CheckFiniteMetrics()])
-    if method in SCORE_WEIGHTED:
+    if use_custom_loss:
         collate = trainer.data_collator
 
         def collate_weights(examples):
@@ -245,6 +225,11 @@ def verify_initial_state(trainer):
             "reference_frozen": True, "completion_mask_valid": True}
 
 
+def canonical_method(name):
+    # Saved final-experiment configs use this earlier name for the same loss.
+    return "length_balanced_dpo" if name == "soft_length_balanced" else name
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="configs/dpo.json")
@@ -253,13 +238,16 @@ def main():
     parser.add_argument("--max-train-samples", type=int)
     parser.add_argument("--max-eval-samples", type=int)
     parser.add_argument("--save-steps", type=int)
-    parser.add_argument("--method", choices=METHODS)
+    parser.add_argument("--method", type=canonical_method, choices=METHODS)
     parser.add_argument("--initial-adapter", help="Initialize both the policy and frozen reference from this adapter")
     parser.add_argument("--resume-from-checkpoint")
     args = parser.parse_args()
     config = load_config(args.config)
-    if args.method is not None:
-        config["training"]["method"] = args.method
+    settings = config["training"]
+    method = args.method or canonical_method(settings.get("method", "vanilla_dpo"))
+    if method not in METHODS:
+        parser.error(f"Unknown preference method: {method}")
+    settings["method"] = method
     if args.max_steps is not None:
         if args.max_steps <= 0:
             raise ValueError("max_steps must be positive")
@@ -283,22 +271,29 @@ def main():
     set_seed(config["seed"])
     started = time.monotonic()
     tokenizer = load_tokenizer(config)
-    settings = config["training"]
-    method = settings.get("method", "vanilla_dpo")
+    if settings.get("preference_weights_path") or settings.get("length_margin_alpha", 0):
+        raise ValueError("Custom preference weights and length margins require the archived training code")
     with distributed.main_process_first():
         train_limit = args.max_train_samples if args.max_train_samples is not None else settings.get("max_train_samples")
         train_dataset, train_summary = load_shp_dataset(config, tokenizer, "train", train_limit)
         eval_limit = args.max_eval_samples if args.max_eval_samples is not None else settings["max_eval_samples"]
         eval_dataset, eval_summary = load_shp_dataset(config, tokenizer, "validation", eval_limit)
-        if method in SCORE_WEIGHTED:
+        if method == "score_ratio_weighted":
             weights = score_ratio_weights(list(train_dataset["score_ratio"]))
+        elif method == "length_balanced_dpo":
+            weights = length_balanced_weights(train_dataset["chosen_tokens"], train_dataset["rejected_tokens"])
+        else:
+            weights = None
+        if weights is not None:
             train_dataset = train_dataset.add_column("dpo_weight", weights)
-            train_summary["score_weights"] = {"mean": math.fsum(weights) / len(weights),
-                                               "capped_pairs": sum(weight == 3 for weight in weights)}
-        if method in LENGTH_BALANCED:
-            groups = length_gap_groups(train_dataset["chosen_tokens"], train_dataset["rejected_tokens"])
-            train_summary["length_groups"] = {"shorter": len(groups[0]), "similar": len(groups[1]),
-                                              "longer": len(groups[2]), "draws_per_epoch": len(train_dataset)}
+            train_summary["score_weights"] = {
+                "mean": math.fsum(weights) / len(weights),
+                "min": min(weights),
+                "max": max(weights),
+                "at_three": sum(weight == 3 for weight in weights),
+            }
+            if method == "score_ratio_weighted":
+                train_summary["score_weights"]["capped_pairs"] = train_summary["score_weights"]["at_three"]
     plan = training_plan(config, len(train_dataset), distributed.num_processes)
     settings.update(save_steps=plan["save_steps"], eval_steps=plan["eval_steps"])
     if distributed.is_main_process:
@@ -340,7 +335,7 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     source_hashes = {}
     for filename in ["training/data.py", "training/model.py", "training/train.py", "training/generate.py",
-                     "methods/preference.py",
+                     "training/preference.py",
                      "configs/dpo.json", "requirements.txt"] if distributed.is_main_process else []:
         source = repo / filename
         destination = output / "source" / filename

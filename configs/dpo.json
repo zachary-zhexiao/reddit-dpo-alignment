@@ -28,7 +28,7 @@
     "num_train_epochs": 1,
     "max_steps": -1,
     "max_train_samples": 50000,
-    "learning_rate": 0.00001,
+    "learning_rate": 0.000005,
     "beta": 0.1,
     "per_device_train_batch_size": 8,
     "gradient_accumulation_steps": 8,
@@ -44,8 +44,11 @@
     "max_eval_samples": null
   },
   "generation": {
-    "batch_size": 2,
+    "batch_size": 64,
     "max_new_tokens": 4096,
-    "do_sample": false
+    "do_sample": true,
+    "temperature": 1.0,
+    "top_k": 20,
+    "top_p": 1.0
   }
 }

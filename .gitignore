@@ -226,7 +226,6 @@ __marimo__/
 /data
 /models
 /outputs
-/third_party/Qwen3.5-2B
 /.hf_cache/
 /.hf_home/
 /wandb/
@@ -235,6 +234,4 @@ __marimo__/
 *.bin
 *.pt
 *.pth
-results/evaluation/
-*.pyc
-__pycache__/
+/results/

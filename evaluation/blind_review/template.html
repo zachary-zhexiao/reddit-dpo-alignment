@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Blind Review</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101216; --panel: #181b22; --raised: #21252e; --line: #333945;
+    --ink: #eef0f5; --muted: #a7b0bf; --accent: #91bcf8; --selected: #203049;
+    font: 15px/1.55 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  button, select {
+    min-height: 40px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--raised); color: inherit; font: inherit; padding: 7px 13px;
+    cursor: pointer;
+  }
+  button:not(:disabled):hover, select:hover { border-color: var(--accent); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  button:disabled { opacity: .42; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #101827; font-weight: 700; }
+  button.primary:not(:disabled):hover { background: #afcffc; }
+  .entry { min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; padding: 24px; }
+  .names { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  .names button { min-width: 142px; min-height: 52px; background: var(--panel); font-weight: 650; }
+  .names button:not(:disabled):hover { background: var(--selected); }
+  .header { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--line); background: var(--panel); }
+  main, .top, .bar-inner { max-width: 1240px; margin: 0 auto; }
+  .top, .bar-inner { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 22px; }
+  .reader { border-color: transparent; background: transparent; font-weight: 700; }
+  .controls, .progress-wrap, .choices, .paging { display: flex; align-items: center; gap: 8px; }
+  .progress-wrap { gap: 10px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  progress { appearance: none; width: 100px; height: 5px; background: var(--line); border: 0; border-radius: 10px; overflow: hidden; }
+  progress::-moz-progress-bar { background: var(--accent); }
+  progress::-webkit-progress-bar { background: var(--line); }
+  progress::-webkit-progress-value { background: var(--accent); }
+  main { padding: 22px 22px calc(var(--ballot-height, 110px) + 22px); }
+  .post, .response { background: var(--panel); border: 1px solid var(--line); }
+  .post { padding: 18px 22px; border-radius: 12px; margin-bottom: 16px; }
+  .subreddit { margin: 0 0 6px; font-size: 15px; font-weight: 700; color: var(--accent); }
+  .post-copy, .reply { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .post-copy { font-size: 16px; }
+  .responses { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .response { min-width: 0; border-radius: 10px; overflow: hidden; }
+  .response[data-selected="true"] { border-color: var(--accent); }
+  .label { margin: 0; padding: 8px 15px; background: var(--raised); color: var(--muted); border-bottom: 1px solid var(--line); font-size: 13px; }
+  .response[data-selected="true"] .label { color: var(--accent); background: var(--selected); }
+  .reply { padding: 12px 15px 16px; font-size: 14px; line-height: 1.65; }
+  .reply code, .post-copy code { background: var(--raised); padding: 1px 4px; border-radius: 4px; }
+  .bar { position: fixed; inset: auto 0 0; z-index: 3; background: var(--panel); border-top: 1px solid var(--line); }
+  .bar-inner { flex-wrap: wrap; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .question, .notice { margin: 0; color: var(--muted); font-size: 13px; }
+  .question strong { color: var(--ink); }
+  .notice { margin-bottom: 12px; }
+  .choices button { min-width: 40px; padding-inline: 9px; font-weight: 650; }
+  .choices button[aria-pressed="true"] { background: var(--selected); border-color: var(--accent); color: var(--accent); }
+  @media (max-width: 760px) {
+    .top { padding: 8px 12px; flex-wrap: wrap; gap: 6px; }
+    .controls { margin-left: auto; gap: 5px; }
+    .progress-wrap { order: 3; width: 100%; justify-content: center; }
+    progress { width: 66px; }
+    main { padding-inline: 12px; padding-top: 13px; }
+    .post { padding: 13px 14px; }
+    .responses { grid-template-columns: minmax(0, 1fr); }
+    .bar-inner { padding-inline: 12px; gap: 6px; }
+    .question { width: 100%; }
+    .choices, .paging { gap: 5px; }
+    .choices button { min-width: 31px; padding-inline: 7px; }
+    .paging button { padding-inline: 8px; }
+  }
+</style>
+</head>
+<body>
+<section id="entry" class="entry" aria-label="Choose your name"><div id="names" class="names"></div></section>
+<div id="review" hidden>
+  <header class="header"><div class="top">
+    <button class="reader" id="reader" type="button" title="Change reviewer"></button>
+    <div class="progress-wrap"><progress id="progress" aria-label="Completed posts"></progress><span id="count" role="status"></span></div>
+    <div class="controls"><select id="jump" aria-label="Go to post"></select><button id="export" class="primary" type="button" disabled>Export</button></div>
+  </div></header>
+  <main>
+    <p id="notice" class="notice" role="status" hidden>Progress is available only in this tab.</p>
+    <article class="post"><h1 id="subreddit" class="subreddit"></h1><p id="post" class="post-copy"></p></article>
+    <section id="responses" class="responses" aria-label="Anonymous replies"></section>
+  </main>
+  <footer id="ballot" class="bar"><div class="bar-inner">
+    <p id="question" class="question"><strong>Which reply would you upvote?</strong> Select multiple for a tie.</p>
+    <div id="choices" class="choices" role="group" aria-labelledby="question"></div>
+    <nav class="paging" aria-label="Review navigation"><button id="back" type="button">Back</button><button id="next" type="button">Next</button></nav>
+  </div></footer>
+</div>
+<script type="application/json" id="study-data">__STUDY_DATA__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const study = JSON.parse(el('study-data').textContent);
+const slots = ['A', 'B', 'C', 'D', 'E'];
+const memory = new Map();
+let reader = '';
+let state = {index: 0, choices: {}};
+
+function makeButton(text) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = text;
+  return button;
+}
+
+function renderCopy(node, text) {
+  const marks = /`([^`\n]+)`|\*\*([^*\n]+)\*\*|(?<![\w*])\*([^*\n]+)\*(?![\w*])/g;
+  let cursor = 0;
+  node.replaceChildren();
+  for (const match of text.matchAll(marks)) {
+    node.append(text.slice(cursor, match.index));
+    const formatted = document.createElement(match[1] ? 'code' : match[2] ? 'strong' : 'em');
+    formatted.textContent = match[1] || match[2] || match[3];
+    node.append(formatted);
+    cursor = match.index + match[0].length;
+  }
+  node.append(text.slice(cursor));
+}
+
+function storageKey() { return 'blind-review/' + study.id + '/' + reader; }
+
+function loadState() {
+  let saved = memory.get(reader);
+  try { saved = saved || JSON.parse(localStorage.getItem(storageKey()) || 'null'); }
+  catch (error) { el('notice').hidden = false; }
+  const choices = {};
+  for (const item of study.items) {
+    const value = saved?.choices?.[item.id];
+    if (value === 'none') choices[item.id] = value;
+    else if (Array.isArray(value) && value.length && value.every(x => slots.includes(x))) {
+      choices[item.id] = [...new Set(value)].sort();
+    }
+  }
+  const first = study.items.findIndex(item => !choices[item.id]);
+  const index = Number.isInteger(saved?.index) && saved.index >= 0 && saved.index < study.items.length
+    ? saved.index : Math.max(0, first);
+  return {index, choices};
+}
+
+function saveState() {
+  memory.set(reader, state);
+  try { localStorage.setItem(storageKey(), JSON.stringify(state)); }
+  catch (error) { el('notice').hidden = false; }
+}
+
+function syncChoice() {
+  const current = study.items[state.index];
+  const choice = state.choices[current.id];
+  const answered = Object.keys(state.choices).length;
+  const total = study.items.length;
+  el('progress').max = total;
+  el('progress').value = answered;
+  el('count').textContent = answered + ' / ' + total;
+  el('export').disabled = answered === 0;
+  el('back').disabled = state.index === 0;
+  el('next').disabled = state.index === total - 1 && answered === total;
+  el('jump').options[state.index].textContent = 'Post ' + (state.index + 1) + (choice ? ' ✓' : '');
+  for (const b of el('choices').children) {
+    const slot = b.dataset.slot;
+    const selected = slot === 'none' ? choice === 'none' : Array.isArray(choice) && choice.includes(slot);
+    b.setAttribute('aria-pressed', String(selected));
+  }
+  for (const card of el('responses').children) {
+    card.dataset.selected = String(Array.isArray(choice) && choice.includes(card.dataset.slot));
+  }
+}
+
+function choose(slot) {
+  const id = study.items[state.index].id;
+  const value = state.choices[id];
+  if (slot === 'none') {
+    if (value === 'none') delete state.choices[id];
+    else state.choices[id] = 'none';
+  } else {
+    const selected = new Set(Array.isArray(value) ? value : []);
+    if (selected.has(slot)) selected.delete(slot);
+    else selected.add(slot);
+    if (selected.size) state.choices[id] = [...selected].sort();
+    else delete state.choices[id];
+  }
+  saveState();
+  syncChoice();
+}
+
+function render() {
+  const item = study.items[state.index];
+  el('subreddit').textContent = 'r/' + item.subreddit;
+  renderCopy(el('post'), item.post);
+  const cards = item.order[reader].map((source, i) => {
+    const card = document.createElement('article');
+    card.className = 'response';
+    card.dataset.slot = slots[i];
+    const label = document.createElement('h2');
+    label.className = 'label';
+    label.textContent = slots[i];
+    const reply = document.createElement('p');
+    reply.className = 'reply';
+    renderCopy(reply, item.replies[source]);
+    card.append(label, reply);
+    return card;
+  });
+  el('responses').replaceChildren(...cards);
+  el('jump').replaceChildren(...study.items.map((row, i) => new Option(
+    'Post ' + (i + 1) + (state.choices[row.id] ? ' ✓' : ''), i)));
+  el('jump').value = state.index;
+  syncChoice();
+}
+
+function openReview(name) {
+  reader = name;
+  el('notice').hidden = true;
+  state = loadState();
+  el('reader').textContent = name;
+  el('entry').hidden = true;
+  el('review').hidden = false;
+  render();
+  window.scrollTo(0, 0);
+}
+
+function goTo(index) {
+  if (index < 0 || index >= study.items.length) return;
+  state.index = index;
+  saveState();
+  render();
+  window.scrollTo(0, 0);
+}
+
+function exportResults() {
+  const annotations = study.items.filter(item => Object.hasOwn(state.choices, item.id)).map(item => {
+    const value = state.choices[item.id];
+    return {item_id: item.id, selected_slots: value === 'none' ? [] : value, none: value === 'none'};
+  });
+  if (!annotations.length) return;
+  const payload = {study_id: study.id, reviewer: reader, annotations};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2) + '\n'], {type: 'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'blind-review-' + reader.toLowerCase().replaceAll(' ', '-') + '.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+for (const name of study.readers) {
+  const b = makeButton(name);
+  b.addEventListener('click', () => openReview(name));
+  el('names').append(b);
+}
+for (const slot of [...slots, 'none']) {
+  const b = makeButton(slot === 'none' ? 'None' : slot);
+  b.dataset.slot = slot;
+  b.setAttribute('aria-label', slot === 'none' ? 'None of the replies' : 'Reply ' + slot);
+  b.addEventListener('click', () => choose(slot));
+  el('choices').append(b);
+}
+el('reader').addEventListener('click', () => { el('review').hidden = true; el('entry').hidden = false; });
+el('jump').addEventListener('change', event => goTo(Number(event.target.value)));
+el('back').addEventListener('click', () => goTo(state.index - 1));
+el('next').addEventListener('click', () => goTo(state.index < study.items.length - 1 ? state.index + 1
+  : study.items.findIndex(item => !state.choices[item.id])));
+el('export').addEventListener('click', exportResults);
+new ResizeObserver(() => document.documentElement.style.setProperty('--ballot-height',
+  el('ballot').getBoundingClientRect().height + 'px')).observe(el('ballot'));
+</script>
+</body>
+</html>
