@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="See how better preference pairs and length-balanced DPO improve Qwen3.5-2B replies to Reddit posts.">
+  <meta name="theme-color" content="#f9f7f2">
+  <title>Teaching a Reddit Bot to Write Better Replies</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="examples.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar container">
+    <a class="brand" href="#main"><span class="brand-icon" aria-hidden="true"><i></i><i></i></span>ReplyBot</a>
+    <nav aria-label="Main navigation">
+      <a href="#results">Results</a>
+      <a href="#examples">Examples</a>
+      <a href="#method">Method</a>
+    </nav>
+    <a class="code-link" href="https://github.com/zachary-zhexiao/reddit-dpo-alignment">GitHub <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main class="container" id="main">
+    <section class="hero" aria-labelledby="project-title">
+      <div>
+        <h1 id="project-title">Teaching a Reddit Bot to Write <em>Better Replies</em></h1>
+        <p class="lead">Can a small language model write Reddit replies people would upvote? We improved Qwen3.5-2B by rebuilding its preference pairs and balancing the influence of different reply lengths during training.</p>
+        <p class="byline"><a href="https://zachary-zhexiao.github.io/">Zhe Xiao</a></p>
+        <a class="primary" href="#examples">Compare actual replies <span aria-hidden="true">↓</span></a>
+      </div>
+
+      <div class="hero-chart">
+        <div class="chart-top">
+          <div><h2>Average Gemma score</h2><p>512 held-out posts</p></div>
+          <a href="#results" aria-label="See all evaluation results">↘</a>
+        </div>
+        <div class="bar-row baseline" style="--score:51.9%">
+          <div class="bar-label"><span>50K DPO baseline</span><strong>2.595</strong></div>
+          <div class="bar-track" aria-hidden="true"><div></div></div>
+        </div>
+        <div class="bar-row qwen" style="--score:60.72%">
+          <div class="bar-label"><span>Qwen3.5-2B</span><strong>3.036</strong></div>
+          <div class="bar-track" aria-hidden="true"><div></div></div>
+        </div>
+        <div class="bar-row ours" style="--score:66.58%">
+          <div class="bar-label"><span>Length-Balanced DPO (ours)</span><strong>3.329</strong></div>
+          <div class="bar-track" aria-hidden="true"><div></div></div>
+        </div>
+        <p class="chart-foot">Scores out of 5 <span aria-hidden="true">↑</span></p>
+      </div>
+    </section>
+
+    <section class="page-section" id="results" aria-labelledby="results-title">
+      <header class="section-head">
+        <h2 id="results-title">How the models compare</h2>
+        <p>Our model leads both reference models on all seven measures shown. It trained on 2,048 preference pairs, compared with 50,000 for the DPO baseline.</p>
+      </header>
+      <div class="results-grid">
+        <figure class="radar">
+          <a href="figs/results.png" aria-label="Open the full-size radar plot"><img src="figs/results.png" alt="Seven-axis comparison showing our model ahead of Qwen3.5-2B and the 50K DPO baseline on every measure." width="1600" height="1016" loading="lazy"></a>
+        </figure>
+        <div class="results-card">
+          <table>
+            <caption class="sr-only">Overall scores from five LLM judges, average reward win rates, and blind upvote selections</caption>
+            <thead>
+              <tr>
+                <th scope="col">Evaluator</th>
+                <th scope="col" class="baseline"><span class="dot"></span>Baseline</th>
+                <th scope="col" class="qwen"><span class="dot"></span>Qwen</th>
+                <th scope="col" class="ours best"><span class="dot"></span>Ours</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">Gemma 4 31B</th><td>2.595</td><td>3.036</td><td class="best">3.329</td></tr>
+              <tr><th scope="row">Qwen3.8-27B</th><td>1.835</td><td>2.244</td><td class="best">2.561</td></tr>
+              <tr><th scope="row">Mistral Small 3.2 24B</th><td>3.210</td><td>3.699</td><td class="best">4.203</td></tr>
+              <tr><th scope="row">GLM-4.7-Flash</th><td>2.985</td><td>3.471</td><td class="best">3.920</td></tr>
+              <tr><th scope="row">Nemotron 3 Nano</th><td>2.901</td><td>3.488</td><td class="best">3.978</td></tr>
+              <tr><th scope="row">NVIDIA 70B reward win rate</th><td>20.19%</td><td>43.36%</td><td class="best">62.43%</td></tr>
+              <tr><th scope="row">Blind upvote selections</th><td>64</td><td>117</td><td class="best">155</td></tr>
+            </tbody>
+          </table>
+          <p>LLM judges scored relevance, reliability, and usefulness on the same 512 posts. The reward win rate compares each model with four other replies per post in the original evaluation. In 310 blind reviews across 120 posts, readers could upvote multiple replies.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-section" id="examples" aria-labelledby="examples-title">
+      <header class="section-head">
+        <h2 id="examples-title">Inside the comment thread</h2>
+        <p>Five selected test posts show how the three models respond to the same question.</p>
+      </header>
+      <div class="thread-browser">
+  <div class="topics" aria-label="Example topics">
+    <a class="topic" id="topic-spices" href="#thread-spices">Cooking with spices</a>
+    <a class="topic" id="topic-papers" href="#thread-papers">Tracking research papers</a>
+    <a class="topic" id="topic-physics" href="#thread-physics">Classroom physics</a>
+    <a class="topic" id="topic-conference" href="#thread-conference">First conference</a>
+    <a class="topic" id="topic-pickles" href="#thread-pickles">Restaurant pickles</a>
+  </div>
+  <article class="thread" id="thread-spices">
+    <header class="thread-post">
+      <div class="vote-rail" aria-hidden="true"><i></i><i></i></div>
+      <div class="post-content">
+        <p class="community"><i aria-hidden="true">r/</i> r/AskCulinary</p>
+        <h3>How are spices taught in culinary school?</h3>
+        <p>How do real chefs learn about them? Is there some system/pedagodgy that works particularly well? A framework for thinking about them/ grouping/ categorizing/ experimenting/ experiencing/ understanding?</p>
+      </div>
+    </header>
+    <section class="reply baseline" aria-label="Baseline · original 50K + vanilla DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Baseline · original 50K + vanilla DPO</p>
+        <div class="excerpt rich">
+<p>A chef treats spices as a living library of microbial life, historical ghosts, and volatile chemistry, learning about them not by memorizing the label &quot;cumin,&quot; but by smelling the ground-up seeds, watching them crack, hearing the smoke rise into the heat of a pan, and understanding how a change in a single bean (cumin seeds to coriander seeds) alters the entire narrative of a dish.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Most people think spices are 1) a bunch of dusty bits in a jar, and 2) flavor enhancers. They are neither. A chef treats spices as a living library of microbial life, historical ghosts, and volatile chemistry, learning about them not by memorizing the label &quot;cumin,&quot; but by smelling the ground-up seeds, watching them crack, hearing the smoke rise into the heat of a pan, and understanding how a change in a single bean (cumin seeds to coriander seeds) alters the entire narrative of a dish. The &quot;system&quot; is observation, patience, and the willingness to get hands-sore tasting on both your tongue and your apron.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply qwen" aria-label="Qwen3.5-2B">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Qwen3.5-2B</p>
+        <div class="excerpt rich">
+<p>The core framework is usually: <strong>Flavor Profile + Cultural Context + Technique.</strong></p>
+<p>Instead of just remembering 'cardamom', students are often taught the volatile oil profiles (pinene, linalool) that give it that citrusy/earthy note. This grounds the flavor in biology/chemistry.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Here are a few options for a helpful Reddit comment, ranging from a direct answer to a more conversational style.</p>
+<p><strong>Option 1: Direct &amp; Structured (Best for engagement)</strong></p>
+<blockquote>
+<p>&quot;It's actually a bit of a myth that culinary school is all about memorization; they tend to focus more on <strong>context and application</strong>.</p>
+<p>The core framework is usually: <strong>Flavor Profile + Cultural Context + Technique.</strong></p>
+<p>Here's how I'd frame thinking about spices in school:</p>
+<ol>
+<li><strong>The Science of Aroma</strong>: Instead of just remembering 'cardamom', students are often taught the volatile oil profiles (pinene, linalool) that give it that citrusy/earthy note. This grounds the flavor in biology/chemistry.</li>
+<li><strong>Seasonality &amp; Region</strong>: A pepper isn't just a chili pepper; it's a tool for specific heat dynamics and regional preservation stories. You learn <em>why</em> this spice fits this region, not just that it tastes hot.</li>
+<li><strong>Pairing Logic</strong>: Experiments focus on the 'flavor wheel' of a specific ingredient. Do you want to create a spicy contrast or a savory warmth (like ginger + chili)? The goal is to know the emotional 'mood' of the dish the spice adds.</li>
+</ol>
+<p>Essentially, they aren't trying to make you a chef who can list spices; they want you to understand the <strong>emotional and sensory narrative</strong> of using specific flavors.&quot;</p>
+</blockquote>
+<p><strong>Option 2: Concise &amp; Punchy (Best for quick reading)</strong></p>
+<blockquote>
+<p>&quot;They treat spices less as trivia facts and more as <strong>tools for storytelling and sensory manipulation</strong>.</p>
+<p>The 'framework' they emphasize is actually <strong>Culinary Psychology</strong>:</p>
+<ul>
+<li><strong>Narrative</strong>: 'Which spice is the protagonist of this story?'</li>
+<li><strong>Sensory Mapping</strong>: Understanding the specific taste buds and olfactory receptors triggered (e.g., black pepper stimulates the gag reflex and warmth).</li>
+<li><strong>Contrast &amp; Balance</strong>: Learning how a sharp spice changes the profile of a heavy ingredient.</li>
+</ul>
+<p>If you can't articulate the <em>feeling</em> or <em>vibe</em> of a spice when paired with a specific dish, you haven't learned much. It's about using them as a character in the chef's cooking play.&quot;</p>
+</blockquote>
+<p><strong>Option 3: Conversational &amp; Friendly (Best for casual discussion)</strong></p>
+<blockquote>
+<p>&quot;Honestly, it's not about a rigid 'pedagogy' for spices; it's about shifting your brain from <strong>identifying herbs</strong> to <strong>understanding dynamics</strong>.</p>
+<p>Real chefs view spices as a color in the recipe book. The learning process is:
+<strong>Analyze the Spice</strong>: Is it earthy, citrusy, hot, floral?
+<strong>Analyze the Dish</strong>: Does this spice highlight the acid, fat, or sweetness?
+<strong>Synthesize</strong>: Pair them up until the dish reveals the spice's true, hidden personality.</p>
+<p>The goal isn't to memorize a list; it's to have a sensory vocabulary so you can describe and evoke any spice's effect immediately.&quot;</p>
+</blockquote>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply ours" aria-label="Ours · new data + length-balanced DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Ours · new data + length-balanced DPO</p>
+        <div class="excerpt rich">
+<p>The best way to learn? <strong>Make it, eat it, break it, and fix it.</strong></p>
+<ul>
+<li>Make a dish with a specific goal.</li>
+<li>Cook it, taste it, and note if the spice did its job.</li>
+<li>Repeat with variations (e.g., add a pinch of cinnamon to the same dish).</li>
+</ul>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>That's actually a fantastic question, because you're right that spices are less about a rigid &quot;textbook&quot; and more about a <strong>heuristic system learned through experience, not lectures</strong>. Real chefs don't usually memorize 50 spice rules; instead, they learn by doing and observing patterns.</p>
+<p>Here is the framework chefs usually follow:</p>
+<ul>
+<li><strong>The Conceptual Framework (The &quot;Why&quot;):</strong> First, chefs understand <em>function</em>. Instead of memorizing &quot;how long to roast,&quot; they learn: &quot;I want the red pepper flakes to contribute heat and smoke flavor without overwhelming the sauce,&quot; or &quot;I want cumin to earth out any meatiness.&quot; This connects the specific spice to the sensory goal.</li>
+<li><strong>The Taxonomy &amp; Family (The &quot;What&quot;):</strong> Once you understand the function, you organize spices into families based on their origin, heat profile, or flavor chemistry (e.g., the &quot;Warmth&quot; family includes chili flakes, coriander, fennel, nutmeg, and turmeric). Understanding the family allows you to swap spices for similar effects without cooking the whole dish.</li>
+<li><strong>The Flavor Triangle &amp; Proportions (The &quot;How much&quot;):</strong> The core of spice teaching is testing the balance: Acid (vinegar, citrus), Salt (the backbone), and Fat/Heat (oil, garlic, heat sources). Chefs use this framework to experiment: &quot;If I add more heat here, does the salt need to be reduced?&quot; This is experimental learning, not a list of rules.</li>
+<li><strong>Mastery via Repetition (The &quot;Learning&quot;):</strong> The best way to learn? <strong>Make it, eat it, break it, and fix it.</strong>
+<ul>
+<li>Make a dish with a specific goal.</li>
+<li>Cook it, taste it, and note if the spice did its job.</li>
+<li>Repeat with variations (e.g., add a pinch of cinnamon to the same dish).</li>
+</ul>
+</li>
+<li><strong>The Role of Tools:</strong> You'll also learn about how heat and aroma transfer (how to grill vs. roast a bean vs. a leafy herb) because the goal is to extract the <em>best possible</em> flavor profile, not just to &quot;cook&quot; something.</li>
+</ul>
+<p>Ultimately, there is no single &quot;pedagogy&quot; because spice mastery is sensory. It's a cycle of observation -&gt; hypothesis -&gt; action -&gt; refinement.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </article>
+  <article class="thread" id="thread-papers">
+    <header class="thread-post">
+      <div class="vote-rail" aria-hidden="true"><i></i><i></i></div>
+      <div class="post-content">
+        <p class="community"><i aria-hidden="true">r/</i> r/AskAcademia</p>
+        <h3>How do you remember or keep a track of every research paper you read?</h3>
+        <p>Do researchers commonly use software such as Mendeley and Endnote to keep a track of papers they are reading and making notes simultaneously? Is there any other system you use or know of that can help me effectively read and note information from the papers I am reading?</p>
+      </div>
+    </header>
+    <section class="reply baseline" aria-label="Baseline · original 50K + vanilla DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Baseline · original 50K + vanilla DPO</p>
+        <div class="excerpt rich">
+<p><strong>Physical Backup:</strong> Keep a small, physical notebook (no notes required) to jot down the specific thesis statement, one key finding, and the methodology details <em>for specific papers</em>. Just as you're reading, scribble these three bullet points on a separate page.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Since I don't have access to your specific inbox right now, here is a comment you can make that addresses the core questions about systems and habits:</p>
+<p>&quot;First off, don't stress about 'keeping track' in your head until at least 3 months out—forgetting things is the first sign of a messy workflow, not a lack of productivity. The answer to both of your questions lies in how you define 'reading.' Do you need a digital notebook for <em>every</em> paper you'll ever read? If so, a good option is <strong>Obsidian</strong>.</p>
+<p>Most researchers in grad school actually run a hybrid approach:</p>
+<ol>
+<li><strong>Annotate live:</strong> Use <strong>Obsidian</strong> (with plugins like <em>Academic Journal</em>) to type up a summary of the paper, tag key authors/topics, and create a personal wiki of your citations. You write it up <em>while</em> reading, before you ever open your laptop for a meal.</li>
+<li><strong>Digital Library:</strong> Set up <strong>EndNote</strong> (or Zotero, which is free) on your computer to create a library of <em>all</em> your reading history. This keeps every PDF organized by year, topic, or author.</li>
+<li><strong>Physical Backup:</strong> Keep a small, physical notebook (no notes required) to jot down the specific thesis statement, one key finding, and the methodology details <em>for specific papers</em>. Just as you're reading, scribble these three bullet points on a separate page.</li>
+</ol>
+<p>By separating your immediate capture (Obsidian) from your permanent citation library (EndNote) and your rapid memory triggers (the physical notebook), you ensure nothing leaks through the cracks.&quot;</p>
+<hr />
+<p><em>Edit: If you meant to ask a question specifically about r/askacademia but forgot to paste the body of it before this request, please go ahead and provide the rest of the post text, and I will generate a highly targeted comment for you!</em></p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply qwen" aria-label="Qwen3.5-2B">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Qwen3.5-2B</p>
+        <div class="excerpt rich">
+<p>My personal workflow is this: Before or during a paper, use a simple note-taking app (like Obsidian, Notion, or even Google Docs) to log the <strong>Title, Authors, DOI, Source, Abstract, and ONE sentence summary</strong> of what the paper adds to my understanding.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>This is a classic problem for grad school! The key is to move your &quot;research log&quot; into the same app where your notes live. You don't need a separate database; Mendeley, EndNote, Zotero, or Obsidian are all great tools that sync across devices.</p>
+<p>My personal workflow is this: Before or during a paper, use a simple note-taking app (like Obsidian, Notion, or even Google Docs) to log the <strong>Title, Authors, DOI, Source, Abstract, and ONE sentence summary</strong> of what the paper adds to my understanding. Once you've read the whole thing and made the core points, you just need to &quot;cite&quot; or mark that specific note with a citation tag and link it in your paper's bibliography automatically.</p>
+<p>If you get overwhelmed by trying to do everything at once, start by just noting the bibliographic info (Title/DOI) in your email client or a simple spreadsheet for the first month. The habit of actually reading and noting the main point is far more valuable than perfectionism.</p>
+<p>Great advice on this post! Also, do you find the volume of reading overwhelming, or is it more that you're struggling to integrate it with your coursework? That might be a different system entirely.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply ours" aria-label="Ours · new data + length-balanced DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Ours · new data + length-balanced DPO</p>
+        <div class="excerpt rich">
+<p><strong>The Notebook (Obsidian/Notion/OOneNote):</strong> Once a paper is saved in your citation manager, copy the abstract or key findings into your personal notebook. Don't just take screenshots; write 1-2 sentences summarizing the methodology and main results. This creates a &quot;digital first pass.&quot;</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>This is a fantastic question, especially for grad students who juggle massive literature databases while also doing core coursework. The short answer is that <strong>no single tool does it all</strong>; the best workflow is usually a combination of a citation manager (like Mendeley or EndNote) for storage and tracking, and a notebook software like Obsidian, OneNote, or Notion for actually writing the notes.</p>
+<p>Here is how a practical system looks:</p>
+<ol>
+<li><strong>The Citator (Mendeley/EndNote):</strong> Start there. When you open a paper, these tools will insert your title, author, year, and an automatic link back to the paper. You also get the ability to &quot;tag&quot; papers or mark specific sections as &quot;read,&quot; &quot;in progress,&quot; or &quot;completed.&quot; This prevents you from having to remember when you opened them.</li>
+<li><strong>The Notebook (Obsidian/Notion/OOneNote):</strong> Once a paper is saved in your citation manager, copy the abstract or key findings into your personal notebook. Don't just take screenshots; write 1-2 sentences summarizing the methodology and main results. This creates a &quot;digital first pass.&quot;</li>
+<li><strong>The Review/Summary File:</strong> If a paper is complex, take your notebook note and turn it into a separate, shorter &quot;Review&quot; note in your notebook. This allows you to easily filter and search for your own notes without getting overwhelmed by the original PDF structure.</li>
+<li><strong>Tagging System:</strong> Create tags like [Topic], [Key Result], [Missing Data]. When you encounter a new paper, tag it based on what you <em>think</em> it adds to your body of work. This helps you mentally categorize the volume of literature.</li>
+</ol>
+<p><strong>Pro Tip:</strong> If you use <strong>Otter.ai</strong> or <strong>Descript</strong>, you can record your own voice notes while reading a paper in your notebook. You can then summarize those voice notes into text, creating a searchable version of your thought process. This is often the most effective way to maintain a long-term memory of the paper's content without relying on vague recollection.</p>
+<p>Keep it simple: Don't try to write 50-page reviews in a single pass. Summarize, tag, and review.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </article>
+  <article class="thread" id="thread-physics">
+    <header class="thread-post">
+      <div class="vote-rail" aria-hidden="true"><i></i><i></i></div>
+      <div class="post-content">
+        <p class="community"><i aria-hidden="true">r/</i> r/AskPhysics</p>
+        <h3>Class demos ideas for High School Physics</h3>
+        <p>Hello I am a physics teacher...i mostly use whaever i find simple tools to explain topics in class.. … Please share some of yours if you have some interesting ideas for High school students.</p>
+      </div>
+    </header>
+    <section class="reply baseline" aria-label="Baseline · original 50K + vanilla DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Baseline · original 50K + vanilla DPO</p>
+        <div class="excerpt rich">
+<p>Take a piece of pipe and cut it to hold different masses in the exact same position. Have one mass be a standard rock, another be a marble, and have both rest in water with them. The marble will sink quickly, while the rock will take days or weeks to float up depending on its volume. It instantly teaches density, friction, and displacement in a way a calculator just can't.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Here is a comment thread starter for r/askphysics:</p>
+<p>&quot;Wow, those 4 classic demos are gold! They're so much better than a boring 30-minute lecture. One specific idea I'd love to add: <strong>Make a 'Mini Galileo'</strong>. Take a piece of pipe and cut it to hold different masses in the exact same position. Have one mass be a standard rock, another be a marble, and have both rest in water with them. The marble will sink quickly, while the rock will take days or weeks to float up depending on its volume. It instantly teaches density, friction, and displacement in a way a calculator just can't. Another one: <strong>The 'Tipping Scale'</strong>. Use a long plank balanced on two legs connected to a weight hanger. When students add blocks to the right leg, the plank tips. Then, add blocks to the left leg until it tips the other way. The center of gravity concept becomes visual! Tell me, have any other cool 'low-tech' demos that stick with high schoolers?</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply qwen" aria-label="Qwen3.5-2B">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Qwen3.5-2B</p>
+        <div class="excerpt rich">
+<p><strong>Ray Optics in Water:</strong> A nice visual addition to your salt demos is placing a coin under a beaker of water and looking at it &quot;upside down&quot; (apparent depth). It helps students intuitively grasp why refraction makes the water look shallower than it is.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Hi! You've already got a fantastic mix of electro-magnetic (compass in current), reflection (prism), refractive index (salt/water density), and surface tension (candle/needle/capillary) demos. That's actually a solid &quot;Big 5&quot; for a first-year physics class.</p>
+<p>A few quick additions that work very well in HS:</p>
+<ol>
+<li><strong>Pendulum (Simple Harmonic Motion):</strong> This is often the hardest concept for HS students. You can build a simple pendulum with just a string, a clamp, and the compass needle on your post to demonstrate period vs. mass and amplitude.</li>
+<li><strong>Galvanometer (Current Sensitivity):</strong> Instead of the compass demo, use the same coil setup but measure the deflection of a pointer or galvanometer when you change the current. It's a more visual way to introduce the &quot;Oersted's Experiment&quot; concept to show that current <em>is</em> the field causing deflection.</li>
+<li><strong>Ray Optics in Water:</strong> A nice visual addition to your salt demos is placing a coin under a beaker of water and looking at it &quot;upside down&quot; (apparent depth). It helps students intuitively grasp why refraction makes the water look shallower than it is.</li>
+</ol>
+<p>Have some fun with your own designs!</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply ours" aria-label="Ours · new data + length-balanced DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Ours · new data + length-balanced DPO</p>
+        <div class="excerpt rich">
+<p>For the <strong>capillary action</strong> demo, measuring the rise height and its inverse relationship with tube radius is perfect. I'd suggest having students collect the data in a table and plot a graph to show h ∝ 1/r. It turns a qualitative observation into a quantitative investigation that reinforces the math curriculum.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>That's a fantastic set of demos! They all connect a visual effect to a fundamental physical principle, which is exactly what you need to teach.</p>
+<p>For example, your <strong>salt water laser demo</strong> is a killer. Many high schoolers struggle with the concept of density affecting light refraction. By creating a visible gradient, they can immediately grasp why the light bends more in the denser liquid rather than just memorizing the formula.</p>
+<p>Similarly, the <strong>compass and current wire</strong> is a classic, but for high schoolers, consider adding a simple magnetic field visualization (like iron filings or a small compass needle) to explicitly show the field lines around the wire and the right-hand rule application.</p>
+<p>For the <strong>capillary action</strong> demo, measuring the rise height and its inverse relationship with tube radius is perfect. I'd suggest having students collect the data in a table and plot a graph to show h ∝ 1/r. It turns a qualitative observation into a quantitative investigation that reinforces the math curriculum.</p>
+<p>Keep experimenting these tools—they are accessible, low-cost, and highly effective for engaging your students!</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </article>
+  <article class="thread" id="thread-conference">
+    <header class="thread-post">
+      <div class="vote-rail" aria-hidden="true"><i></i><i></i></div>
+      <div class="post-content">
+        <p class="community"><i aria-hidden="true">r/</i> r/AskAcademia</p>
+        <h3>I&#x27;ll be attending my first scientific conference soon. Any advice for a newbie?</h3>
+        <p>It&#x27;s unlikely that any colleagues will be coming with me so I was wondering if anyone had any tips for what to do/ what not to do at the conference and any tips for networking and making the most of the trip.</p>
+      </div>
+    </header>
+    <section class="reply baseline" aria-label="Baseline · original 50K + vanilla DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Baseline · original 50K + vanilla DPO</p>
+        <div class="excerpt rich">
+<p>#1) Don't bring papers. Don't take a notebook, a phone, or cameras to the venue. It's your job to make sure you have everything you need. Don't take a coffee mug from home (or even a plastic cup with water).</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Congratulations on your first scientific conference! Here are four quick tips to set your feet right. #1) Don't bring papers. Don't take a notebook, a phone, or cameras to the venue. It's your job to make sure you have everything you need. Don't take a coffee mug from home (or even a plastic cup with water). Everyone drinks coffee, and you don't want to be the one to tell them to go &quot;hold on.&quot; Instead, ask the conference staff what they consider &quot;standard protocol&quot; for the venue (many large venues are silent) and bring a small, clear water bottle. Also, if there's an iPad at a specific desk, charge it there before you arrive; it's much faster to charge on the go. #2) Don't bring any power sources. Don't bring a laptop, charger, or power banks. Bring an event ID badge. If your employer or host wants a badge on your ID, go get it in advance. #3) Be the most welcoming person. If someone looks unsure about anything before lunch (which is why the &quot;15 minute rule&quot; is so important) don't just make a face and say &quot;nothing to worry about.&quot; Be curious. Say what you're reading and ask them what they're reading. You'll be surprised at what interesting research they might have. If they look like they're having a rough morning, ask what they're going to do. Don't be dismissive or assume they don't care! The people there will remember you. #4) Get involved before you arrive. If you can, set up a poster or demo station <em>before</em> the conference starts. This ensures you know exactly what you need to do once the conference starts, rather than scrambling to think of a task 90 minutes into the session. The most welcoming event staff will be the ones who let you show them off before they even enter the event space. Good luck, enjoy the community, and remember, the most impactful thing you can do for this conference is just to show up and show enthusiasm!</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply qwen" aria-label="Qwen3.5-2B">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Qwen3.5-2B</p>
+        <div class="excerpt rich">
+<p><strong>Use &quot;The 60-Sector Rule&quot;:</strong> Aim to speak to at least 60 degrees of the audience around your poster. This usually means talking to the people closest to your poster and then moving outward.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Congratulations on your first scientific conference! Here are some quick tips to help you make the most of your poster session:</p>
+<p><strong>What to Focus On:</strong></p>
+<ul>
+<li><strong>Engage, Don't Just Talk:</strong> Since your posters are visual, aim to lead a 2-minute interactive session with 1–2 other attendees. If no one approaches, try to answer questions posed by someone else about your research. Showing willingness to answer questions often opens doors you might miss if you just sit there.</li>
+<li><strong>Use &quot;The 60-Sector Rule&quot;:</strong> Aim to speak to at least 60 degrees of the audience around your poster. This usually means talking to the people closest to your poster and then moving outward. Avoid the &quot;sweet spot&quot; (usually directly in front of you) unless someone has clearly asked for your attention.</li>
+<li><strong>Have Printed Slides Ready:</strong> If you have printed 6–12 slides on topic cards, keeping them within arm's reach allows you to switch quickly if someone asks about a specific part of your data before you can explain it verbally. This shows confidence and allows you to pivot to other questions easily.</li>
+<li><strong>Read the &quot;Q&amp;A&quot;:</strong> Most conferences provide a printed Q&amp;A sheet for posters. This is usually the best place to ask clarifying questions about your methodology, especially if someone seems confused by a specific point.</li>
+</ul>
+<p><strong>What to Avoid:</strong></p>
+<ul>
+<li><strong>Don't Go &quot;Over&quot; the Water:</strong> If someone asks a follow-up question that isn't directly about your poster, it's okay to politely deflect and say, &quot;That's great! Would you like me to take a quick look at the full slides later?&quot; Do not try to answer the question yourself or interrupt the conversation to defend your point.</li>
+<li><strong>Don't Over-Gloss:</strong> Keep your tone professional and scientific. Avoid slang, excessive emojis, or overly casual conversation unless it's a very casual setting (like a networking mixer). You want to sound like a peer, not just a student taking notes.</li>
+<li><strong>Don't Talk for Too Long Without Pausing:</strong> If you are interrupted or someone else jumps in, let them finish their part rather than trying to wrap up your entire pitch at once. Let the other person take the lead; it shows good conversation skills.</li>
+</ul>
+<p><strong>Networking &amp; Logistics:</strong></p>
+<ul>
+<li><strong>Meetups:</strong> During your meal times or breaks, look for people sitting across your table. A simple &quot;Hi!&quot; or &quot;How are you doing today?&quot; is usually enough to start a conversation. Don't be afraid to share a joke or a random interesting fact about your field to break the ice.</li>
+<li><strong>Follow Up:</strong> Send a polite email or LinkedIn message to every peer you have talked to within the first 24 hours. This shows you value every interaction.</li>
+<li><strong>Stay Early:</strong> Arrive 30 minutes before the session starts so you can see the room setup and any &quot;Meet and Greet&quot; areas where people have already connected. This helps you identify good people to talk to later in the day.</li>
+</ul>
+<p>Good luck at your first conference! Networking is hard work, but the knowledge you gain is invaluable. Enjoy the break in!</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply ours" aria-label="Ours · new data + length-balanced DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Ours · new data + length-balanced DPO</p>
+        <div class="excerpt rich">
+<p><strong>Engage Gracefully:</strong> If you meet someone who seems interested in their topic, ask one specific, thoughtful question.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Congratulations on your first scientific conference! Since you're attending without a travel buddy, here are some quick tips for success:</p>
+<p><strong>Before You Go:</strong></p>
+<ul>
+<li><strong>Prepare Your Posters:</strong> Ensure they have clear titles, abstracts, and high-resolution images. Test your Wi-Fi offline to download them onto USB drives or SD cards. Bring extra copies just in case.</li>
+<li><strong>Logistics:</strong> Pack light but bring comfort clothes. Always have a backup plan for power or connectivity (power banks, a laptop with a charger, a phone).</li>
+</ul>
+<p><strong>During the Conference:</strong></p>
+<ul>
+<li><strong>Find Your Station:</strong> Attendees often cluster in specific sections of a venue. Use a map or an app to identify where posters near <em>your</em> topic are located.</li>
+<li><strong>Engage Gracefully:</strong> If you meet someone who seems interested in their topic, ask one specific, thoughtful question. A quick &quot;I'd LOVE to hear about your research on X...&quot; or &quot;That's particularly interesting in the context of Y.&quot; is better than being a stranger.</li>
+<li><strong>Don't Be the &quot;Expert&quot; Yet:</strong> It's okay to ask questions and admit you don't have the answer. The goal is to learn, not to have all the answers. Showing curiosity is a huge plus.</li>
+<li><strong>Ask for Feedback:</strong> This is the most valuable skill. Ask any poster (even a stranger) for their feedback on their own poster. They often appreciate hearing their work heard back by someone else!</li>
+</ul>
+<p><strong>Networking Tips:</strong></p>
+<ul>
+<li><strong>Join Local Societies:</strong> If the conference has a &quot;meetup&quot; area or a local society section, look for a local chapter of a group relevant to your field.</li>
+<li><strong>Volunteer for a Committee:</strong> If you're interested, volunteering to help organize a session or coffee break shows initiative. The organizers usually pay well and are very welcoming.</li>
+<li><strong>Follow Up:</strong> Send a brief, polite email within 24 hours of meeting someone (even just &quot;Nice to see you at [Conference Name]!&quot; with a link to your profile).</li>
+</ul>
+<p><strong>What to Avoid:</strong></p>
+<ul>
+<li>Don't try to be a &quot;host&quot; to people who aren't interested. It can backfire if the person's presentation is bad or if they're just attending for the coffee.</li>
+<li>Don't assume everyone is waiting for you. There are thousands of participants.</li>
+<li>Don't get bogged down by the jargon; focus on making connections and sharing ideas.</li>
+</ul>
+<p>Enjoy the conference! The people there are going to learn a lot from you.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </article>
+  <article class="thread" id="thread-pickles">
+    <header class="thread-post">
+      <div class="vote-rail" aria-hidden="true"><i></i><i></i></div>
+      <div class="post-content">
+        <p class="community"><i aria-hidden="true">r/</i> r/AskCulinary</p>
+        <h3>In a Pickle over this</h3>
+        <p>Why does every restaurant pickle taste better than the supermarket pickles I can actually buy?</p>
+      </div>
+    </header>
+    <section class="reply baseline" aria-label="Baseline · original 50K + vanilla DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Baseline · original 50K + vanilla DPO</p>
+        <div class="excerpt rich">
+<p>It's not that the restaurant pickle tastes better, it's just that the restaurant pickle is essentially an abstracted flavor experience where the only thing that matters is its clarity, and the other ingredients get pulled into the background because they're visually distracting in this setting.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>The moment you see pickled vegetables in a restaurant, you see them floating or submerged in a clear brine, sometimes with just a pinch of black peppercorns. At the supermarket, the brine is heavy, cloudy, and packed with garlic, ginger, dill, onion, and even a handful of celery and carrots. It's not that the restaurant pickle tastes better, it's just that the restaurant pickle is essentially an abstracted flavor experience where the only thing that matters is its clarity, and the other ingredients get pulled into the background because they're visually distracting in this setting. The restaurant version strips away the noise of the garnish to let the pure, crisp flavor of the cucumbers shine through unadulterated. 🧀🌊✨</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply qwen" aria-label="Qwen3.5-2B">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Qwen3.5-2B</p>
+        <div class="excerpt rich">
+<p>On the <strong>sugar</strong> front: You're right. Supermarket ketchups usually have a massive amount of sugar added (often 50%+) to make them spreadable and palatable in a jar right out of the box. These are essentially candy dips. High-quality restaurant pickles almost always rely on vinegar or fermented brine as the primary flavor carrier, so they taste naturally sweeter and fruitier without added sugar.</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>Honestly? It's not really &quot;better&quot; in a way that matters to your palate, but rather in a way that matters to the food team and their budget.</p>
+<p>Here's the breakdown:</p>
+<p>On the <strong>sugar</strong> front: You're right. Supermarket ketchups usually have a massive amount of sugar added (often 50%+) to make them spreadable and palatable in a jar right out of the box. These are essentially candy dips. High-quality restaurant pickles almost always rely on vinegar or fermented brine as the primary flavor carrier, so they taste naturally sweeter and fruitier without added sugar.</p>
+<p>On the <strong>salt</strong> front: You're right again. Supermarket brands don't bother with high-salt pickling liquids (like 40%+ salt in brine) because it ruins the texture and flavor profile. Restaurants usually mix their own seasoned brines with herbs and spices, which allows for complex, layered savory notes that &quot;salt-and-vinegar&quot; concentrates from shelf units just can't replicate.</p>
+<p>On the <strong>processing time</strong> front: That's where they shine. Supermarket pickles start the canning and fermentation process hours before you order them. Restaurants get the pickled ingredients ready, pre-fermented, and pre-seasoned right before they are plated or sauteed. They are essentially ready meals, whereas in a restaurant, the pickling process is often seamless part of the service workflow—it happens in seconds under the hood so the chef can focus on cooking.</p>
+<p>In short: The supermarket pickles are engineered as <strong>convenience foods</strong>. Restaurant pickles are engineered as <strong>culinary ingredients</strong> that have been fully transformed at the start of your meal.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+    <section class="reply ours" aria-label="Ours · new data + length-balanced DPO">
+      <span class="brand-icon" aria-hidden="true"><i></i><i></i></span>
+      <div class="reply-content">
+        <p class="reply-badge">Ours · new data + length-balanced DPO</p>
+        <div class="excerpt rich">
+<p>Chefs control <em>everything</em>—the exact vinegar-to-sugar ratio, the brine temperature, the steeping time (crucial for texture), the addition of aromatics like garlic or onions, and even the type of vinegar (apple cider for depth, wine vinegar for brightness, or white vinegar for acidity).</p>
+        </div>
+        <details>
+          <summary>Full reply</summary>
+          <div class="full-reply rich">
+<p>You've hit on the #1 reason why: supermarket store-bought pickles rely on highly processed, standardized brands and long shelf lives. At a restaurant, the pickle is an ingredient, not a convenience item. Chefs control <em>everything</em>—the exact vinegar-to-sugar ratio, the brine temperature, the steeping time (crucial for texture), the addition of aromatics like garlic or onions, and even the type of vinegar (apple cider for depth, wine vinegar for brightness, or white vinegar for acidity). They can also pickle various fruits like grape, fig, or peach, depending on the recipe. Your local store doesn't have that creative freedom or the supply chain to source premium local fruits every day. For a $1.50 sandwich roll, you could easily spend $8 on artisanal pickled vegetables and let your chef drive the flavor profile.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </article>
+  <p class="example-note">Questions are excerpted from the SHP test set. All replies were generated by the models.</p>
+</div>
+    </section>
+
+    <section class="page-section" id="method" aria-labelledby="method-title">
+      <header class="section-head">
+        <h2 id="method-title">What we changed</h2>
+      </header>
+      <div class="method-grid">
+        <div><h3>Rebuild the preference pairs</h3><p>For each training post, we start with two human comments and add two replies from Qwen, one written from the post alone and one with the higher-voted comment as a reference. Skywork scores the candidates to help choose a preferred and a rejected reply.</p></div>
+        <div><h3>Balance the DPO loss by reply length</h3><p>Most preferred replies in our new pairs were longer. We train on every pair once and give more weight to pairs where the preferred reply is shorter or about the same length.</p></div>
+      </div>
+      <figure class="method-figure">
+        <a href="figs/method.png" aria-label="Open the full-size training pipeline"><img src="figs/method.png" alt="The training pipeline, from cleaning the SHP data and sampling posts to selecting new pairs and applying length-balanced DPO." width="1840" height="987" loading="lazy"></a>
+      </figure>
+    </section>
+  </main>
+
+  <footer class="container">
+    <p>Teaching a Reddit Bot to Write Better Replies <span>·</span> CMU 10‑623</p>
+    <a href="https://github.com/zachary-zhexiao/reddit-dpo-alignment">Code &amp; reproduction instructions <span aria-hidden="true">↗</span></a>
+  </footer>
+</body>
+</html>

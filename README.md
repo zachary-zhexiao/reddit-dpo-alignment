@@ -10,6 +10,7 @@ CMU 10-623 Course Project: Teaching a Reddit Bot to Write Better Replies.
 | [configs/](configs/) | Training settings |
 | [training/](training/) | Download Qwen, train DPO, and generate replies |
 | [evaluation/](evaluation/) | Score replies and count blind votes |
+| [docs/](docs/) | GitHub Pages site with results and reply examples |
 
 ## Reproduce the experiments
 
